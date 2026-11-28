@@ -225,3 +225,8 @@ if __name__ == "__main__":
 
     print(f"Löydettiin yhteensä {len(uniikit)} tarjousta.")
     data = {
+        "paivitetty": datetime.now(ZoneInfo("Europe/Helsinki")).strftime("%d.%m.%Y klo %H:%M"),
+        "tarjoukset": uniikit
+    }
+    with open("tarjoukset.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
