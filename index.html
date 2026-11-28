@@ -71,15 +71,18 @@
             });
         }
 
-        fetch('tarjoukset.json?t=' + new Date().getTime())
-            .then(res => res.json())
+        fetch('tarjoukset.json?t=' + Date.now())
+            .then(res => {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
             .then(data => {
                 document.getElementById('aika').innerText = 'Päivitetty: ' + data.paivitetty;
                 kaikkiTarjoukset = data.tarjoukset || [];
                 piirraLista();
             })
-            .catch(() => {
-                document.getElementById('aika').innerText = 'Ei vielä haettuja tietoja.';
+            .catch(err => {
+                document.getElementById('aika').innerText = 'Virhe tietojen haussa (' + err.message + ')';
             });
     </script>
 </body>
