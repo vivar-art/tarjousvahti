@@ -6,8 +6,8 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-def onko_033_ja_24pack(tuotenimi):
-    nimi = tuotenimi.lower()
+def onko_033_ja_24pack(koko_teksti):
+    nimi = koko_teksti.lower()
     
     # 1. Hylätään varmuudella muut pullokoot
     vaarat_koot = ["0,5", "0.5", "1,5", "1.5", "0,75", "0.75", "1,0", "1.0", "1 l", "1l", "2 l", "2l", "50 cl", "500 ml"]
@@ -22,10 +22,10 @@ def onko_033_ja_24pack(tuotenimi):
     
     return onko_33 and onko_24
 
-def onko_hyva_vichy_diili(tuotenimi, hinta_float, onko_kampanja):
-    if "vichy" not in tuotenimi.lower():
+def onko_hyva_vichy_diili(koko_teksti, hinta_float, onko_kampanja):
+    if "vichy" not in koko_teksti.lower():
         return False
-    if not onko_033_ja_24pack(tuotenimi):
+    if not onko_033_ja_24pack(koko_teksti):
         return False
         
     # Näytetään jos hinta alle 12 € TAI tuote on virallisesti kampanjassa
@@ -40,10 +40,10 @@ def onko_irtokarkki(tuotenimi):
 def poimi_hinta(teksti):
     if not teksti:
         return None
-    osuma = re.search(r'(\d+[.,]\d{2})', str(teksti))
-    if osuma:
-        return float(osuma.group(1).replace(',', '.'))
-    return None
+    # Etsitään kaikki hinnat kortista ja valitaan pienin (eli tarjoushinta, ei normaalihintaa)
+    osumat = re.findall(r'(\d+[.,]\d{2})', str(teksti))
+    hinnat = [float(h.replace(',', '.')) for h in osumat if 0.5 < float(h.replace(',', '.')) < 50.0]
+    return min(hinnat) if hinnat else None
 
 def hae_kaikki_selaimella():
     loydetyt = []
@@ -74,9 +74,9 @@ def hae_kaikki_selaimella():
                     hinta_num = poimi_hinta(teksti)
                     onko_ale = any(w in teksti.lower() for w in ["tarjous", "norm.", "normaali", "säästä", "ale"])
                     
-                    if kategoria == "💧 Vichy":
-                        nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "")
-                        if nimi_rivi and onko_hyva_vichy_diili(nimi_rivi, hinta_num, onko_ale):
+                    if kategoria == "💧 Vichy" and "vichy" in teksti.lower():
+                        if onko_hyva_vichy_diili(teksti, hinta_num, onko_ale):
+                            nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "Tokmanni Vichy 0,33 l 24-pack")
                             loydetyt.append({
                                 "kategoria": kategoria,
                                 "ketju": "Tokmanni",
@@ -109,9 +109,9 @@ def hae_kaikki_selaimella():
                     teksti = " ".join(kortti.stripped_strings)
                     hinta_num = poimi_hinta(teksti)
                     if kategoria == "💧 Vichy":
-                        nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "")
-                        if not nimi_rivi or not onko_hyva_vichy_diili(nimi_rivi, hinta_num, True):
+                        if not onko_hyva_vichy_diili(teksti, hinta_num, True):
                             continue
+                        nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "K-Ruoka Vichy 0,33 l 24-pack")
                     else:
                         nimi_rivi = next((r for r in kortti.stripped_strings if onko_irtokarkki(r)), "")
                         if not nimi_rivi:
@@ -139,9 +139,9 @@ def hae_kaikki_selaimella():
                     hinta_num = poimi_hinta(teksti)
                     onko_ale = any(w in teksti.lower() for w in ["tarjous", "ale", "kampanja", "s-mobiili"])
                     if kategoria == "💧 Vichy":
-                        nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "")
-                        if not nimi_rivi or not onko_hyva_vichy_diili(nimi_rivi, hinta_num, onko_ale):
+                        if not onko_hyva_vichy_diili(teksti, hinta_num, onko_ale):
                             continue
+                        nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "S-Kaupat Vichy 0,33 l 24-pack")
                     else:
                         if not onko_ale:
                             continue
