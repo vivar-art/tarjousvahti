@@ -8,10 +8,8 @@
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f2f4f8; margin: 0; padding: 16px; color: #1a1a1a; }
         .ylaosa { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
         h1 { font-size: 24px; margin: 0; color: #0056b3; }
-        .paivita-btn { background: #0056b3; color: white; border: none; border-radius: 8px; padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
-        .paivita-btn:disabled { background: #99bce0; cursor: not-allowed; }
+        .paivita-linkki { background: #0056b3; color: white; text-decoration: none; border-radius: 8px; padding: 10px 14px; font-size: 14px; font-weight: 600; }
         .aika { font-size: 13px; color: #666; margin-bottom: 12px; }
-        .tila { font-size: 13px; color: #0056b3; margin-bottom: 12px; font-weight: 500; }
         .suodattimet { display: flex; gap: 8px; margin-bottom: 16px; }
         .suodatin-btn { background: white; color: #333; border: 1px solid #d0d7de; border-radius: 20px; padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
         .suodatin-btn.aktiivinen { background: #0056b3; color: white; border-color: #0056b3; }
@@ -28,10 +26,9 @@
 <body>
     <div class="ylaosa">
         <h1>🛒 Tarjousvahti</h1>
-        <button class="paivita-btn" id="paivitaBtn" onclick="kaynnistaHaku()">🔄 Päivitä nyt</button>
+        <a class="paivita-linkki" href="https://github.com" target="_blank">🔄 Päivitä</a>
     </div>
     <div class="aika" id="aika">Ladataan tietoja...</div>
-    <div class="tila" id="tila"></div>
 
     <div class="suodattimet">
         <button class="suodatin-btn aktiivinen" onclick="vaihdaSuodatin('kaikki', this)">Kaikki</button>
@@ -42,10 +39,6 @@
     <div id="lista"></div>
 
     <script>
-        const GITHUB_KAYTTAJA = "vivar-art";
-        const REPO_NIMI = "tarjousvahti";
-        const WORKFLOW_TIEDOSTO = "paivita.yml";
-
         let kaikkiTarjoukset = [];
         let nykyinenSuodatin = "kaikki";
 
@@ -83,66 +76,16 @@
             });
         }
 
-        function lataaTiedot() {
-            fetch('tarjoukset.json?t=' + new Date().getTime())
-                .then(res => res.json())
-                .then(data => {
-                    document.getElementById('aika').innerText = 'Päivitetty: ' + data.paivitetty;
-                    kaikkiTarjoukset = data.tarjoukset || [];
-                    piirraLista();
-                })
-                .catch(() => {
-                    document.getElementById('aika').innerText = 'Paina "Päivitä nyt" hakeaksesi tiedot ensimmäisen kerran.';
-                });
-        }
-
-            async function kaynnistaHaku() {
-            let token = localStorage.getItem('gh_vichy_token');
-            if (!token) {
-                token = prompt("Syötä GitHub-avain:");
-                if (!token) return;
-                // Poistetaan kaikki välilyönnit ja rivinvaihdot
-                token = token.replace(/\s+/g, '');
-                localStorage.setItem('gh_vichy_token', token);
-            }
-
-            const btn = document.getElementById('paivitaBtn');
-            const tila = document.getElementById('tila');
-            btn.disabled = true;
-            tila.innerText = "⏳ Haetaan tarjouksia (kestää n. 35 sek)...";
-
-            try {
-                const res = await fetch(`https://github.com{GITHUB_KAYTTAJA}/${REPO_NIMI}/actions/workflows/${WORKFLOW_TIEDOSTO}/dispatches`, {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `token ${token}`,
-                        'Accept': 'application/vnd.github.v3+json',
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ ref: 'main' })
-                });
-
-                if (res.status === 204) {
-                    setTimeout(() => {
-                        lataaTiedot();
-                        tila.innerText = "✅ Tiedot päivitetty!";
-                        btn.disabled = false;
-                        setTimeout(() => { tila.innerText = ""; }, 4000);
-                    }, 35000);
-                } else {
-                    localStorage.removeItem('gh_vichy_token');
-                    tila.innerText = `❌ GitHub hylkäsi pyynnön (Virhekoodi: ${res.status}). Kokeile syöttää avain uudelleen.`;
-                    btn.disabled = false;
-                }
-            } catch (err) {
-                localStorage.removeItem('gh_vichy_token');
-                tila.innerText = `❌ Yhteysvirhe (${err.message}). Tarkista netti ja kokeile uudelleen.`;
-                btn.disabled = false;
-            }
-        }
-
-
-        lataaTiedot();
+        fetch('tarjoukset.json?t=' + new Date().getTime())
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('aika').innerText = 'Päivitetty: ' + data.paivitetty;
+                kaikkiTarjoukset = data.tarjoukset || [];
+                piirraLista();
+            })
+            .catch(() => {
+                document.getElementById('aika').innerText = 'Ei vielä haettuja tietoja.';
+            });
     </script>
 </body>
 </html>
