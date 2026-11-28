@@ -35,6 +35,8 @@ def poimi_hinta(teksti):
 
 def hae_kaikki_selaimella():
     loydetyt = []
+    q_merkki = chr(63) # Kysymysmerkki ? suojattuna
+    
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
@@ -86,7 +88,8 @@ def hae_kaikki_selaimella():
         k_haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
         for kategoria, sana in k_haut:
             try:
-                page.goto(f"https://k-ruoka.fi{sana}&tarjoukset=true", wait_until="domcontentloaded", timeout=25000)
+                k_url = "https://k-ruoka.fi" + "/haku" + q_merkki + "q=" + sana + "&tarjoukset=true"
+                page.goto(k_url, wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(3000)
                 soup = BeautifulSoup(page.content(), "html.parser")
                 for kortti in soup.select("[data-testid='product-card'], .product-result-item, article"):
@@ -111,7 +114,8 @@ def hae_kaikki_selaimella():
         s_haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
         for kategoria, sana in s_haut:
             try:
-                page.goto(f"https://s-kaupat.fi{sana}", wait_until="domcontentloaded", timeout=25000)
+                s_url = "https://s-kaupat.fi" + "/hakutulokset" + q_merkki + "query=" + sana
+                page.goto(s_url, wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(3000)
                 soup = BeautifulSoup(page.content(), "html.parser")
                 for kortti in soup.select("[data-test-id='product-card'], article"):
@@ -142,11 +146,13 @@ def hae_kaikki_selaimella():
 # 4. LIDL
 def hae_lidl():
     loydetyt = []
+    q_merkki = chr(63)
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
     haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
     for kategoria, sana in haut:
         try:
-            r = requests.get("https://lidl.fi" + sana, headers=headers, timeout=12)
+            l_url = "https://lidl.fi" + "/q/search" + q_merkki + "q=" + sana
+            r = requests.get(l_url, headers=headers, timeout=12)
             soup = BeautifulSoup(r.text, "html.parser")
             for teksti in set(soup.stripped_strings):
                 if sana in teksti.lower() and 4 < len(teksti) < 65:
