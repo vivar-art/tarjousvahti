@@ -3,6 +3,7 @@ from bs4 import BeautifulSoup
 import json
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 HAUT = {
     "💧 Vichy": ["vichy"],
@@ -17,28 +18,19 @@ S_RYHMA_KAUPAT = {
 
 def onko_033_koko(tuotenimi):
     nimi = tuotenimi.lower()
-    # Hylätään varmuudella muut pullokoot
     vaarat_koot = ["0,5", "0.5", "1,5", "1.5", "0,75", "0.75", "1,0", "1.0", "1 l", "1l", "2 l", "2l", "50 cl", "500 ml"]
     if any(v in nimi for v in vaarat_koot):
         return False
-    
-    # Hyväksytään kaikki merkinnät, jotka tarkoittavat 0,33 l tölkkiä tai pulloa
     oikeat_koot = ["0,33", "0.33", "33 cl", "33cl", "330 ml", "330ml", "24-pack", "24 pack", "24tlk", "24 tlk", "24 plo"]
     return any(o in nimi for o in oikeat_koot)
 
 def onko_hyva_vichy_diili(tuotenimi, hinta_float, onko_kampanja):
-    # Ensin tarkistetaan, että koko on 0,33 l
     if not onko_033_koko(tuotenimi):
         return False
-
     nimi_pieni = tuotenimi.lower()
     onko_24pack = any(x in nimi_pieni for x in ["24-pack", "24 pack", "24 x", "24x", "24 plo", "24tlk", "24 tlk"])
-    
-    # Jos on 24-pack (0,33 l) ja hinta alle 12 €, näytetään AINA
     if onko_24pack and hinta_float is not None and hinta_float < 12.0:
         return True
-    
-    # Muuten näytetään, jos 0,33 l tuote on virallisesti tarjouksessa
     return onko_kampanja
 
 def poimi_hinta(teksti):
@@ -49,12 +41,10 @@ def poimi_hinta(teksti):
         return float(osuma.group(1).replace(',', '.'))
     return None
 
-# 1. K-RYHMÄ
 def hae_k_ryhma(kategoria, hakusanat):
     loydetyt = []
     url = "https://azure-api.net"
     headers = {"Ocp-Apim-Subscription-Key": "6b22238282904799817a9c6f75037115", "Content-Type": "application/json"}
-    
     for sana in hakusanat:
         payload = {"query": sana, "filters": {"city": ["HELSINKI", "VANTAA"]}, "limit": 100}
         try:
@@ -79,7 +69,6 @@ def hae_k_ryhma(kategoria, hakusanat):
             pass
     return loydetyt
 
-# 2. S-RYHMÄ (Prisma Tammisto & Jumbo)
 def hae_s_ryhma(kategoria, hakusanat):
     loydetyt = []
     url = "https://voikukka.fi"
@@ -87,7 +76,6 @@ def hae_s_ryhma(kategoria, hakusanat):
     query = """query SearchProducts($storeId: ID!, $query: String!) {
       store(id: $storeId) { products(query: $query, limit: 30) { items { name price campaignPrice { price } } } }
     }"""
-    
     for sana in hakusanat:
         for kaupan_nimi, store_id in S_RYHMA_KAUPAT.items():
             try:
@@ -98,10 +86,8 @@ def hae_s_ryhma(kategoria, hakusanat):
                         nimi = tuote.get("name", "")
                         kampanja = tuote.get("campaignPrice")
                         norm_hinta = tuote.get("price")
-                        
                         aktiivinen_hinta = kampanja.get("price") if kampanja else norm_hinta
                         onko_ale = bool(kampanja)
-                        
                         if kategoria == "💧 Vichy":
                             if onko_hyva_vichy_diili(nimi, aktiivinen_hinta, onko_ale):
                                 loydetyt.append({
@@ -123,14 +109,12 @@ def hae_s_ryhma(kategoria, hakusanat):
                 pass
     return loydetyt
 
-# 3. TOKMANNI
 def hae_tokmanni(kategoria, hakusanat):
     loydetyt = []
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept-Language": "fi-FI,fi;q=0.9"
     }
-    
     sivut = []
     if kategoria == "💧 Vichy":
         sivut.append("https://tokmanni.fi")
@@ -142,7 +126,6 @@ def hae_tokmanni(kategoria, hakusanat):
         try:
             r = requests.get(url, headers=headers, timeout=12)
             soup = BeautifulSoup(r.text, "html.parser")
-            
             for script in soup.find_all("script", type="application/ld+json"):
                 try:
                     data = json.loads(script.string)
@@ -152,7 +135,6 @@ def hae_tokmanni(kategoria, hakusanat):
                             nimi = prod.get("name", "")
                             offers = prod.get("offers", {})
                             hinta_num = poimi_hinta(offers.get("price"))
-                            
                             if kategoria == "💧 Vichy" and "vichy" in nimi.lower():
                                 if onko_hyva_vichy_diili(nimi, hinta_num, False):
                                     loydetyt.append({
@@ -171,10 +153,8 @@ def hae_tokmanni(kategoria, hakusanat):
                 nimi = nimi_el.text.strip() if nimi_el else ""
                 if not nimi:
                     continue
-                
                 onko_ale = "tarjoushinta" in teksti.lower() or "normaalihinta" in teksti.lower() or "-" in teksti
                 hinta_num = poimi_hinta(teksti)
-                
                 if kategoria == "💧 Vichy" and "vichy" in nimi.lower():
                     if onko_hyva_vichy_diili(nimi, hinta_num, onko_ale):
                         loydetyt.append({
@@ -196,7 +176,6 @@ def hae_tokmanni(kategoria, hakusanat):
             pass
     return loydetyt
 
-# 4. LIDL
 def hae_lidl(kategoria, hakusanat):
     loydetyt = []
     for sana in hakusanat:
@@ -224,3 +203,18 @@ if __name__ == "__main__":
         kaikki.extend(hae_k_ryhma(kategoria, sanat))
         kaikki.extend(hae_s_ryhma(kategoria, sanat))
         kaikki.extend(hae_tokmanni(kategoria, sanat))
+        kaikki.extend(hae_lidl(kategoria, sanat))
+
+    uniikit = []
+    nahdyt = set()
+    for item in kaikki:
+        avain = (item["ketju"], item["tuote"], item["kauppa"])
+        if avain not in nahdyt:
+            nahdyt.add(avain)
+            uniikit.append(item)
+
+    data = {
+        "paivitetty": datetime.now(ZoneInfo("Europe/Helsinki")).strftime("%d.%m.%Y klo %H:%M"),
+        "tarjoukset": uniikit
+    }
+    with open("tarjoukset.json", "w", encoding="utf-8") as f:
