@@ -71,7 +71,7 @@
             });
         }
 
-        fetch('https://githubusercontent.com' + new Date().getTime())
+        fetch('tarjoukset.json?t=' + new Date().getTime())
             .then(res => res.json())
             .then(data => {
                 document.getElementById('aika').innerText = 'Päivitetty: ' + data.paivitetty;
