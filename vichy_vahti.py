@@ -8,18 +8,11 @@ from zoneinfo import ZoneInfo
 
 def onko_033_ja_24pack(koko_teksti):
     nimi = koko_teksti.lower()
-    
-    # 1. Hylätään varmuudella muut pullokoot
     vaarat_koot = ["0,5", "0.5", "1,5", "1.5", "0,75", "0.75", "1,0", "1.0", "1 l", "1l", "2 l", "2l", "50 cl", "500 ml"]
     if any(v in nimi for v in vaarat_koot):
         return False
-        
-    # 2. Täytyy sisältää luvun 33 (esim. 0,33 l, 0.33l, 33 cl, 330 ml)
     onko_33 = "33" in nimi
-    
-    # 3. Täytyy olla 24 kappaleen pakkaus
-    onko_24 = any(x in nimi for x in ["24-pack", "24 pack", "24 x", "24x", "24 plo", "24tlk", "24 tlk", "24kpl", "24 kpl"])
-    
+    onko_24 = "24" in nimi
     return onko_33 and onko_24
 
 def onko_hyva_vichy_diili(koko_teksti, hinta_float, onko_kampanja):
@@ -27,8 +20,6 @@ def onko_hyva_vichy_diili(koko_teksti, hinta_float, onko_kampanja):
         return False
     if not onko_033_ja_24pack(koko_teksti):
         return False
-        
-    # Näytetään jos hinta alle 12 € TAI tuote on virallisesti kampanjassa
     if hinta_float is not None and hinta_float < 12.0:
         return True
     return onko_kampanja
@@ -40,7 +31,6 @@ def onko_irtokarkki(tuotenimi):
 def poimi_hinta(teksti):
     if not teksti:
         return None
-    # Etsitään kaikki hinnat kortista ja valitaan pienin (eli tarjoushinta, ei normaalihintaa)
     osumat = re.findall(r'(\d+[.,]\d{2})', str(teksti))
     hinnat = [float(h.replace(',', '.')) for h in osumat if 0.5 < float(h.replace(',', '.')) < 50.0]
     return min(hinnat) if hinnat else None
@@ -65,14 +55,20 @@ def hae_kaikki_selaimella():
         for kategoria, url in tokmanni_sivut:
             try:
                 page.goto(url, wait_until="networkidle", timeout=30000)
-                page.wait_for_timeout(2000)
+                page.wait_for_timeout(3000)
                 soup = BeautifulSoup(page.content(), "html.parser")
-                for kortti in soup.select("li.product-item, .product-item-info, [data-testid='product-card'], article"):
+                kortit = soup.select("li.product-item, .product-item-info, [data-testid='product-card'], article, [class*='product']")
+                print(f"Tokmanni ({kategoria}) löysi {len(kortit)} elementtiä sivulta.")
+                
+                for kortti in kortit:
                     teksti = " ".join(kortti.stripped_strings)
-                    if len(teksti) < 10:
+                    if len(teksti) < 10 or len(teksti) > 400:
                         continue
+                    if "vichy" in teksti.lower():
+                        print("  [DEBUG Tokmanni Vichy]:", teksti[:120])
+                    
                     hinta_num = poimi_hinta(teksti)
-                    onko_ale = any(w in teksti.lower() for w in ["tarjous", "norm.", "normaali", "säästä", "ale"])
+                    onko_ale = any(w in teksti.lower() for w in ["tarjous", "norm.", "normaali", "säästä", "ale", "10,99", "10.99"])
                     
                     if kategoria == "💧 Vichy" and "vichy" in teksti.lower():
                         if onko_hyva_vichy_diili(teksti, hinta_num, onko_ale):
@@ -105,7 +101,9 @@ def hae_kaikki_selaimella():
                 page.goto(k_url, wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(3000)
                 soup = BeautifulSoup(page.content(), "html.parser")
-                for kortti in soup.select("[data-testid='product-card'], .product-result-item, article"):
+                kortit = soup.select("[data-testid='product-card'], .product-result-item, article")
+                print(f"K-Ruoka ({sana}) löysi {len(kortit)} korttia.")
+                for kortti in kortit:
                     teksti = " ".join(kortti.stripped_strings)
                     hinta_num = poimi_hinta(teksti)
                     if kategoria == "💧 Vichy":
@@ -134,6 +132,8 @@ def hae_kaikki_selaimella():
                 page.goto(s_url, wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(3000)
                 soup = BeautifulSoup(page.content(), "html.parser")
+                kortit = soup.select("[data-test-id='product-card'], article")
+                print(f"S-Kaupat ({sana}) löysi {len(kortit)} korttia.")
                 for kortti in soup.select("[data-test-id='product-card'], article"):
                     teksti = " ".join(kortti.stripped_strings)
                     hinta_num = poimi_hinta(teksti)
