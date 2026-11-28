@@ -10,6 +10,9 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,15 +21,10 @@ jobs:
       - run: pip install requests beautifulsoup4 playwright
       - run: playwright install chromium
       - run: python vichy_vahti.py
-      - run: |
-          git config user.name "TarjousBot"
-          git config user.email "bot@://github.com"
-          git add tarjoukset.json
-          git commit -m "Päivitetty tarjoukset" || exit 0
-          git push
       - name: Pakkaa sivu
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
       - name: Julkaise sivu heti
+        id: deployment
         uses: actions/deploy-pages@v4
