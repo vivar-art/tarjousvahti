@@ -38,7 +38,8 @@ def poimi_hinta(teksti):
 # 1. TOKMANNI (Suora hakurajapinta - ohittaa eväste- ja sijainti-ikkunat)
 def hae_tokmanni():
     loydetyt = []
-    url = "https://" + "eucs29v2" + "://"
+    p = chr(46)
+    url = "https://" + "eucs29v2" + p + "ksearchnet" + p + "com/cs/v2/search"
     headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
     
     haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtomakeiset")]
