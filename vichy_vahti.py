@@ -6,7 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 HAUT = {
-    "💧 Vichy": ["vichy"],
+    "💧 Vichy": ["vichy", "kivennäisvesi"],
     "🍬 Irtokarkit": ["irtokark", "irtomakei"]
 }
 
@@ -25,6 +25,8 @@ def onko_033_koko(tuotenimi):
     return any(o in nimi for o in oikeat_koot)
 
 def onko_hyva_vichy_diili(tuotenimi, hinta_float, onko_kampanja):
+    if "vichy" not in tuotenimi.lower():
+        return False
     if not onko_033_koko(tuotenimi):
         return False
     nimi_pieni = tuotenimi.lower()
@@ -44,11 +46,15 @@ def poimi_hinta(teksti):
 def hae_k_ryhma(kategoria, hakusanat):
     loydetyt = []
     url = "https://azure-api.net"
-    headers = {"Ocp-Apim-Subscription-Key": "6b22238282904799817a9c6f75037115", "Content-Type": "application/json"}
+    headers = {
+        "Ocp-Apim-Subscription-Key": "6b22238282904799817a9c6f75037115",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0"
+    }
     for sana in hakusanat:
         payload = {"query": sana, "filters": {"city": ["HELSINKI", "VANTAA"]}, "limit": 100}
         try:
-            r = requests.post(url, json=payload, headers=headers, timeout=10)
+            r = requests.post(url, json=payload, headers=headers, timeout=12)
             if r.status_code == 200:
                 for tuote in r.json().get("results", []):
                     kaupat = tuote.get("stores", [])
@@ -62,11 +68,11 @@ def hae_k_ryhma(kategoria, hakusanat):
                             "kategoria": kategoria,
                             "ketju": "K-Ryhmä",
                             "tuote": nimi,
-                            "hinta": f"{hinta_num} €" if hinta_num else "Katso tarjous",
+                            "hinta": f"{hinta_num} €" if hinta_num else "Tarjous",
                             "kauppa": ", ".join(osumat)
                         })
-        except Exception:
-            pass
+        except Exception as e:
+            print("K-ryhmä virhe:", e)
     return loydetyt
 
 def hae_s_ryhma(kategoria, hakusanat):
@@ -79,7 +85,7 @@ def hae_s_ryhma(kategoria, hakusanat):
     for sana in hakusanat:
         for kaupan_nimi, store_id in S_RYHMA_KAUPAT.items():
             try:
-                r = requests.post(url, json={"query": query, "variables": {"storeId": store_id, "query": sana}}, headers=headers, timeout=10)
+                r = requests.post(url, json={"query": query, "variables": {"storeId": store_id, "query": sana}}, headers=headers, timeout=12)
                 if r.status_code == 200:
                     items = r.json().get("data", {}).get("store", {}).get("products", {}).get("items", [])
                     for tuote in items:
@@ -97,7 +103,7 @@ def hae_s_ryhma(kategoria, hakusanat):
                                     "hinta": f"{aktiivinen_hinta} €",
                                     "kauppa": kaupan_nimi
                                 })
-                        elif onko_ale:
+                        elif onko_ale and any(s in nimi.lower() for s in hakusanat):
                             loydetyt.append({
                                 "kategoria": kategoria,
                                 "ketju": "S-Ryhmä",
@@ -105,56 +111,36 @@ def hae_s_ryhma(kategoria, hakusanat):
                                 "hinta": f"{aktiivinen_hinta} €",
                                 "kauppa": kaupan_nimi
                             })
-            except Exception:
-                pass
+            except Exception as e:
+                print("S-ryhmä virhe:", e)
     return loydetyt
 
 def hae_tokmanni(kategoria, hakusanat):
     loydetyt = []
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "fi-FI,fi;q=0.9"
     }
-    sivut = []
-    if kategoria == "💧 Vichy":
-        sivut.append("https://tokmanni.fi")
-    else:
-        for sana in hakusanat:
-            sivut.append(f"https://tokmanni.fi{sana}")
+    sivut = [
+        "https://tokmanni.fi",
+        "https://tokmanni.fi"
+    ]
 
     for url in sivut:
         try:
-            r = requests.get(url, headers=headers, timeout=12)
+            r = requests.get(url, headers=headers, timeout=15)
             soup = BeautifulSoup(r.text, "html.parser")
-            for script in soup.find_all("script", type="application/ld+json"):
-                try:
-                    data = json.loads(script.string)
-                    if isinstance(data, dict) and data.get("@type") == "ItemList":
-                        for item in data.get("itemListElement", []):
-                            prod = item.get("item", {})
-                            nimi = prod.get("name", "")
-                            offers = prod.get("offers", {})
-                            hinta_num = poimi_hinta(offers.get("price"))
-                            if kategoria == "💧 Vichy" and "vichy" in nimi.lower():
-                                if onko_hyva_vichy_diili(nimi, hinta_num, False):
-                                    loydetyt.append({
-                                        "kategoria": kategoria,
-                                        "ketju": "Tokmanni",
-                                        "tuote": nimi,
-                                        "hinta": f"{hinta_num:.2f} €".replace('.', ','),
-                                        "kauppa": "Tammisto / Jumbo"
-                                    })
-                except Exception:
-                    pass
-
-            for kortti in soup.select(".product-item-info, [data-container='product-grid']"):
+            for kortti in soup.select("li.product-item, .product-item-info"):
                 teksti = " ".join(kortti.stripped_strings)
-                nimi_el = kortti.select_one(".product-item-link, a")
+                nimi_el = kortti.select_one(".product-item-link")
                 nimi = nimi_el.text.strip() if nimi_el else ""
                 if not nimi:
                     continue
-                onko_ale = "tarjoushinta" in teksti.lower() or "normaalihinta" in teksti.lower() or "-" in teksti
+                
                 hinta_num = poimi_hinta(teksti)
+                onko_ale = any(w in teksti.lower() for w in ["tarjoushinta", "normaalihinta", "alennus", "säästä"])
+
                 if kategoria == "💧 Vichy" and "vichy" in nimi.lower():
                     if onko_hyva_vichy_diili(nimi, hinta_num, onko_ale):
                         loydetyt.append({
@@ -172,8 +158,8 @@ def hae_tokmanni(kategoria, hakusanat):
                         "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
                         "kauppa": "Tammisto / Jumbo"
                     })
-        except Exception:
-            pass
+        except Exception as e:
+            print("Tokmanni virhe:", e)
     return loydetyt
 
 def hae_lidl(kategoria, hakusanat):
@@ -193,8 +179,8 @@ def hae_lidl(kategoria, hakusanat):
                         "hinta": "Katso lidl.fi",
                         "kauppa": "Tammisto"
                     })
-        except Exception:
-            pass
+        except Exception as e:
+            print("Lidl virhe:", e)
     return loydetyt
 
 if __name__ == "__main__":
@@ -213,6 +199,7 @@ if __name__ == "__main__":
             nahdyt.add(avain)
             uniikit.append(item)
 
+    print(f"Löydettiin yhteensä {len(uniikit)} tarjousta.")
     data = {
         "paivitetty": datetime.now(ZoneInfo("Europe/Helsinki")).strftime("%d.%m.%Y klo %H:%M"),
         "tarjoukset": uniikit
