@@ -35,7 +35,59 @@ def poimi_hinta(teksti):
     hinnat = [float(h.replace(',', '.')) for h in osumat if 0.5 < float(h.replace(',', '.')) < 50.0]
     return min(hinnat) if hinnat else None
 
-def hae_kaikki_selaimella():
+# 1. TOKMANNI (Suora hakurajapinta - ohittaa eväste- ja sijainti-ikkunat)
+def hae_tokmanni():
+    loydetyt = []
+    url = "https://" + "eucs29v2" + "://"
+    headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
+    
+    haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtomakeiset")]
+    for kategoria, sana in haut:
+        payload = {
+            "context": {"apiKeys": ["klevu-164664249386014933"]},
+            "recordQueries": [{
+                "id": "productList",
+                "typeOfRequest": "SEARCH",
+                "settings": {"query": {"term": sana}, "limit": 40}
+            }]
+        }
+        try:
+            r = requests.post(url, json=payload, headers=headers, timeout=12)
+            print(f"Tokmanni API ({sana}) status: {r.status_code}")
+            if r.status_code == 200:
+                records = r.json().get("queryResults", [{}])[0].get("records", [])
+                print(f"  Tokmanni API palautti {len(records)} tuotetta.")
+                for prod in records:
+                    nimi = prod.get("name", "")
+                    koko_teksti = f"{nimi} {prod.get('shortDesc', '')}"
+                    sale_price = poimi_hinta(prod.get("salePrice"))
+                    orig_price = poimi_hinta(prod.get("price"))
+                    hinta_num = sale_price or orig_price
+                    onko_ale = (sale_price is not None and orig_price is not None and sale_price < orig_price)
+                    
+                    if kategoria == "💧 Vichy":
+                        if onko_hyva_vichy_diili(koko_teksti, hinta_num, onko_ale):
+                            loydetyt.append({
+                                "kategoria": kategoria,
+                                "ketju": "Tokmanni",
+                                "tuote": nimi,
+                                "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
+                                "kauppa": "Tammisto / Jumbo"
+                            })
+                    elif kategoria == "🍬 Irtokarkit" and onko_ale and onko_irtokarkki(koko_teksti):
+                        loydetyt.append({
+                            "kategoria": kategoria,
+                            "ketju": "Tokmanni",
+                            "tuote": nimi,
+                            "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
+                            "kauppa": "Tammisto / Jumbo"
+                        })
+        except Exception as e:
+            print("Tokmanni API virhe:", e)
+    return loydetyt
+
+# 2. K-RUOKA & 3. S-KAUPAT (Selain)
+def hae_selaimella():
     loydetyt = []
     q_merkki = chr(63)
     
@@ -47,59 +99,18 @@ def hae_kaikki_selaimella():
         )
         page = context.new_page()
 
-        # 1. TOKMANNI
-        tokmanni_sivut = [
-            ("💧 Vichy", "https://tokmanni.fi"),
-            ("🍬 Irtokarkit", "https://tokmanni.fi")
-        ]
-        for kategoria, url in tokmanni_sivut:
-            try:
-                page.goto(url, wait_until="networkidle", timeout=30000)
-                page.wait_for_timeout(3000)
-                soup = BeautifulSoup(page.content(), "html.parser")
-                kortit = soup.select("li.product-item, .product-item-info, [data-testid='product-card'], article, [class*='product']")
-                print(f"Tokmanni ({kategoria}) löysi {len(kortit)} elementtiä sivulta.")
-                
-                for kortti in kortit:
-                    teksti = " ".join(kortti.stripped_strings)
-                    if len(teksti) < 10 or len(teksti) > 400:
-                        continue
-                    if "vichy" in teksti.lower():
-                        print("  [DEBUG Tokmanni Vichy]:", teksti[:120])
-                    
-                    hinta_num = poimi_hinta(teksti)
-                    onko_ale = any(w in teksti.lower() for w in ["tarjous", "norm.", "normaali", "säästä", "ale", "10,99", "10.99"])
-                    
-                    if kategoria == "💧 Vichy" and "vichy" in teksti.lower():
-                        if onko_hyva_vichy_diili(teksti, hinta_num, onko_ale):
-                            nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "Tokmanni Vichy 0,33 l 24-pack")
-                            loydetyt.append({
-                                "kategoria": kategoria,
-                                "ketju": "Tokmanni",
-                                "tuote": nimi_rivi,
-                                "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
-                                "kauppa": "Tammisto / Jumbo"
-                            })
-                    elif kategoria == "🍬 Irtokarkit" and onko_ale:
-                        nimi_rivi = next((r for r in kortti.stripped_strings if onko_irtokarkki(r)), "")
-                        if nimi_rivi:
-                            loydetyt.append({
-                                "kategoria": kategoria,
-                                "ketju": "Tokmanni",
-                                "tuote": nimi_rivi,
-                                "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
-                                "kauppa": "Tammisto / Jumbo"
-                            })
-            except Exception as e:
-                print("Tokmanni virhe:", e)
-
-        # 2. K-RUOKA
+        # K-RUOKA (Hyväksytään evästeet ensin)
         k_haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
         for kategoria, sana in k_haut:
             try:
                 k_url = "https://k-ruoka.fi" + "/haku" + q_merkki + "q=" + sana + "&tarjoukset=true"
                 page.goto(k_url, wait_until="domcontentloaded", timeout=25000)
-                page.wait_for_timeout(3000)
+                page.wait_for_timeout(2000)
+                try:
+                    page.locator("button:has-text('Hyväksy')").first.click(timeout=3000)
+                    page.wait_for_timeout(2000)
+                except Exception:
+                    pass
                 soup = BeautifulSoup(page.content(), "html.parser")
                 kortit = soup.select("[data-testid='product-card'], .product-result-item, article")
                 print(f"K-Ruoka ({sana}) löysi {len(kortit)} korttia.")
@@ -124,7 +135,7 @@ def hae_kaikki_selaimella():
             except Exception as e:
                 print("K-Ruoka virhe:", e)
 
-        # 3. S-KAUPAT
+        # S-KAUPAT
         s_haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
         for kategoria, sana in s_haut:
             try:
@@ -134,7 +145,7 @@ def hae_kaikki_selaimella():
                 soup = BeautifulSoup(page.content(), "html.parser")
                 kortit = soup.select("[data-test-id='product-card'], article")
                 print(f"S-Kaupat ({sana}) löysi {len(kortit)} korttia.")
-                for kortti in soup.select("[data-test-id='product-card'], article"):
+                for kortti in kortit:
                     teksti = " ".join(kortti.stripped_strings)
                     hinta_num = poimi_hinta(teksti)
                     onko_ale = any(w in teksti.lower() for w in ["tarjous", "ale", "kampanja", "s-mobiili"])
@@ -192,7 +203,7 @@ def hae_lidl():
     return loydetyt
 
 if __name__ == "__main__":
-    kaikki = hae_kaikki_selaimella() + hae_lidl()
+    kaikki = hae_tokmanni() + hae_selaimella() + hae_lidl()
 
     uniikit = []
     nahdyt = set()
@@ -208,4 +219,3 @@ if __name__ == "__main__":
         "tarjoukset": uniikit
     }
     with open("tarjoukset.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
