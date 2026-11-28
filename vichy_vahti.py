@@ -8,11 +8,10 @@ from zoneinfo import ZoneInfo
 
 def onko_033_ja_24pack(koko_teksti):
     nimi = koko_teksti.lower()
-    # Jos tuotteessa on sana "vichy" ja "24" (esim. 24-pack, 24 x 0,33), se on aina 0,33 l pakkaus!
     return ("24" in nimi) and ("33" in nimi or "24-pack" in nimi or "24 pack" in nimi or "24x" in nimi or "24 x" in nimi)
 
 def onko_hyva_vichy_diili(koko_teksti, hinta_float, onko_kampanja):
-    if "vichy" not in koko_teksti.lower():
+    if not any(v in koko_teksti.lower() for v in ["vichy", "vischy"]):
         return False
     if not onko_033_ja_24pack(koko_teksti):
         return False
@@ -41,11 +40,9 @@ def hyvaksy_evasteet(page):
                 return
         except Exception:
             pass
-
 def hae_kaikki_selaimella():
     loydetyt = []
     q = chr(63)
-    
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
@@ -55,93 +52,64 @@ def hae_kaikki_selaimella():
         page = context.new_page()
 
         # 1. TOKMANNI
-        t_haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtomakeiset")]
-        for kategoria, sana in t_haut:
+        for kategoria, sana in [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtomakeiset")]:
             try:
-                t_url = "https://tokmanni.fi" + q + "q=" + sana
-                page.goto(t_url, wait_until="domcontentloaded", timeout=25000)
+                page.goto("https://tokmanni.fi" + q + "q=" + sana, wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(2000)
                 hyvaksy_evasteet(page)
                 page.wait_for_timeout(2000)
-                
                 soup = BeautifulSoup(page.content(), "html.parser")
                 kortit = soup.select("li.product-item, .product-item-info, [data-testid='product-card'], article")
                 print(f"Tokmanni ({sana}) löysi {len(kortit)} korttia.")
-                
                 for kortti in kortit:
                     teksti = " ".join(kortti.stripped_strings)
-                    if any(w in teksti.lower() for w in ["vichy", "vischy", "kivennäisvesi", "24-pack"]):
+                    if any(w in teksti.lower() for w in ["vichy", "vischy", "24-pack"]):
                         print("  [TOKMANNI KORTTI]:", teksti[:150])
-
-                    
+                    hinta_num = poimi_hinta(teksti)
+                    onko_ale = any(w in teksti.lower() for w in ["tarjous", "norm.", "normaali", "säästä", "ale", "kampanja"])
                     if kategoria == "💧 Vichy":
                         if onko_hyva_vichy_diili(teksti, hinta_num, onko_ale):
-                            nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "Tokmanni Vichy 0,33 l 24-pack")
-                            loydetyt.append({
-                                "kategoria": kategoria,
-                                "ketju": "Tokmanni",
-                                "tuote": nimi_rivi,
-                                "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
-                                "kauppa": "Tammisto / Jumbo"
-                            })
+                            nimi_rivi = next((r for r in kortti.stripped_strings if any(v in r.lower() for v in ["vichy", "vischy"])), "Tokmanni Vichy 0,33 l 24-pack")
+                            loydetyt.append({"kategoria": kategoria, "ketju": "Tokmanni", "tuote": nimi_rivi, "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous", "kauppa": "Tammisto / Jumbo"})
                     elif kategoria == "🍬 Irtokarkit" and onko_ale and onko_irtokarkki(teksti):
                         nimi_rivi = next((r for r in kortti.stripped_strings if onko_irtokarkki(r)), "Tokmanni Irtokarkit")
-                        loydetyt.append({
-                            "kategoria": kategoria,
-                            "ketju": "Tokmanni",
-                            "tuote": nimi_rivi,
-                            "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
-                            "kauppa": "Tammisto / Jumbo"
-                        })
+                        loydetyt.append({"kategoria": kategoria, "ketju": "Tokmanni", "tuote": nimi_rivi, "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous", "kauppa": "Tammisto / Jumbo"})
             except Exception as e:
                 print("Tokmanni virhe:", e)
 
         # 2. K-RUOKA
-        k_haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
-        for kategoria, sana in k_haut:
+        for kategoria, sana in [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]:
             try:
-                k_url = "https://k-ruoka.fi" + q + "q=" + sana + "&tarjoukset=true"
-                page.goto(k_url, wait_until="domcontentloaded", timeout=25000)
+                page.goto("https://k-ruoka.fi" + q + "q=" + sana + "&tarjoukset=true", wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(2000)
                 hyvaksy_evasteet(page)
                 page.wait_for_timeout(2000)
-                
                 soup = BeautifulSoup(page.content(), "html.parser")
                 kortit = soup.select("[data-testid='product-card'], .product-result-item, article")
                 print(f"K-Ruoka ({sana}) löysi {len(kortit)} korttia.")
-                
                 for kortti in kortit:
                     teksti = " ".join(kortti.stripped_strings)
                     hinta_num = poimi_hinta(teksti)
                     if kategoria == "💧 Vichy":
                         if not onko_hyva_vichy_diili(teksti, hinta_num, True):
                             continue
-                        nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "K-Ruoka Vichy 0,33 l 24-pack")
+                        nimi_rivi = next((r for r in kortti.stripped_strings if any(v in r.lower() for v in ["vichy", "vischy"])), "K-Ruoka Vichy 0,33 l 24-pack")
                     else:
                         nimi_rivi = next((r for r in kortti.stripped_strings if onko_irtokarkki(r)), "")
                         if not nimi_rivi:
                             continue
-                    loydetyt.append({
-                        "kategoria": kategoria,
-                        "ketju": "K-Ryhmä",
-                        "tuote": nimi_rivi,
-                        "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
-                        "kauppa": "Paloheinä / Torpparinmäki / Tammisto / Jumbo"
-                    })
+                    loydetyt.append({"kategoria": kategoria, "ketju": "K-Ryhmä", "tuote": nimi_rivi, "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous", "kauppa": "Paloheinä / Torpparinmäki / Tammisto / Jumbo"})
             except Exception as e:
                 print("K-Ruoka virhe:", e)
 
         # 3. S-KAUPAT
-        s_haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
-        for kategoria, sana in s_haut:
+        for kategoria, sana in [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]:
             try:
-                s_url = "https://s-kaupat.fi" + q + "query=" + sana
-                page.goto(s_url, wait_until="domcontentloaded", timeout=25000)
+                page.goto("https://s-kaupat.fi" + q + "query=" + sana, wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(2500)
                 soup = BeautifulSoup(page.content(), "html.parser")
                 kortit = soup.select("[data-test-id='product-card'], article")
                 print(f"S-Kaupat ({sana}) löysi {len(kortit)} korttia.")
-                
                 for kortti in kortit:
                     teksti = " ".join(kortti.stripped_strings)
                     hinta_num = poimi_hinta(teksti)
@@ -149,20 +117,14 @@ def hae_kaikki_selaimella():
                     if kategoria == "💧 Vichy":
                         if not onko_hyva_vichy_diili(teksti, hinta_num, onko_ale):
                             continue
-                        nimi_rivi = next((r for r in kortti.stripped_strings if "vichy" in r.lower()), "S-Kaupat Vichy 0,33 l 24-pack")
+                        nimi_rivi = next((r for r in kortti.stripped_strings if any(v in r.lower() for v in ["vichy", "vischy"])), "S-Kaupat Vichy 0,33 l 24-pack")
                     else:
                         if not onko_ale:
                             continue
                         nimi_rivi = next((r for r in kortti.stripped_strings if onko_irtokarkki(r)), "")
                         if not nimi_rivi:
                             continue
-                    loydetyt.append({
-                        "kategoria": kategoria,
-                        "ketju": "S-Ryhmä",
-                        "tuote": nimi_rivi,
-                        "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous",
-                        "kauppa": "Prisma Tammisto / Jumbo"
-                    })
+                    loydetyt.append({"kategoria": kategoria, "ketju": "S-Ryhmä", "tuote": nimi_rivi, "hinta": f"{hinta_num:.2f} €".replace('.', ',') if hinta_num else "Tarjous", "kauppa": "Prisma Tammisto / Jumbo"})
             except Exception as e:
                 print("S-Kaupat virhe:", e)
 
@@ -174,34 +136,25 @@ def hae_lidl():
     loydetyt = []
     q = chr(63)
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    haut = [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]
-    for kategoria, sana in haut:
+    for kategoria, sana in [("💧 Vichy", "vichy"), ("🍬 Irtokarkit", "irtokarkki")]:
         try:
-            l_url = "https://lidl.fi" + q + "q=" + sana
-            r = requests.get(l_url, headers=headers, timeout=12)
+            r = requests.get("https://lidl.fi" + q + "q=" + sana, headers=headers, timeout=12)
             soup = BeautifulSoup(r.text, "html.parser")
             for teksti in set(soup.stripped_strings):
                 if 4 < len(teksti) < 65:
                     if kategoria == "💧 Vichy":
-                        if "vichy" not in teksti.lower() or not onko_033_ja_24pack(teksti):
+                        if not any(v in teksti.lower() for v in ["vichy", "vischy"]) or not onko_033_ja_24pack(teksti):
                             continue
                     else:
                         if not onko_irtokarkki(teksti):
                             continue
-                    loydetyt.append({
-                        "kategoria": kategoria,
-                        "ketju": "Lidl",
-                        "tuote": teksti,
-                        "hinta": "Katso lidl.fi",
-                        "kauppa": "Tammisto"
-                    })
+                    loydetyt.append({"kategoria": kategoria, "ketju": "Lidl", "tuote": teksti, "hinta": "Katso lidl.fi", "kauppa": "Tammisto"})
         except Exception as e:
             print("Lidl virhe:", e)
     return loydetyt
 
 if __name__ == "__main__":
     kaikki = hae_kaikki_selaimella() + hae_lidl()
-
     uniikit = []
     nahdyt = set()
     for item in kaikki:
@@ -209,11 +162,7 @@ if __name__ == "__main__":
         if avain not in nahdyt:
             nahdyt.add(avain)
             uniikit.append(item)
-
     print(f"Löydettiin yhteensä {len(uniikit)} tarjousta.")
-    data = {
-        "paivitetty": datetime.now(ZoneInfo("Europe/Helsinki")).strftime("%d.%m.%Y klo %H:%M"),
-        "tarjoukset": uniikit
-    }
+    data = {"paivitetty": datetime.now(ZoneInfo("Europe/Helsinki")).strftime("%d.%m.%Y klo %H:%M"), "tarjoukset": uniikit}
     with open("tarjoukset.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
