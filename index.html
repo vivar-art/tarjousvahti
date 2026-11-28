@@ -96,24 +96,26 @@
                 });
         }
 
-        async function kaynnistaHaku() {
+            async function kaynnistaHaku() {
             let token = localStorage.getItem('gh_vichy_token');
             if (!token) {
-                token = prompt("Syötä GitHub-avain (tallennetaan vain tämän laitteen muistiin):");
+                token = prompt("Syötä GitHub-avain:");
                 if (!token) return;
-                localStorage.setItem('gh_vichy_token', token.trim());
+                // Poistetaan kaikki välilyönnit ja rivinvaihdot
+                token = token.replace(/\s+/g, '');
+                localStorage.setItem('gh_vichy_token', token);
             }
 
             const btn = document.getElementById('paivitaBtn');
             const tila = document.getElementById('tila');
             btn.disabled = true;
-            tila.innerText = "⏳ Haetaan tarjouksia kauppojen sivuilta (kestää n. 35 sek)...";
+            tila.innerText = "⏳ Haetaan tarjouksia (kestää n. 35 sek)...";
 
             try {
                 const res = await fetch(`https://github.com{GITHUB_KAYTTAJA}/${REPO_NIMI}/actions/workflows/${WORKFLOW_TIEDOSTO}/dispatches`, {
                     method: 'POST',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
+                        'Authorization': `token ${token}`,
                         'Accept': 'application/vnd.github.v3+json',
                         'Content-Type': 'application/json'
                     },
@@ -129,14 +131,16 @@
                     }, 35000);
                 } else {
                     localStorage.removeItem('gh_vichy_token');
-                    tila.innerText = "❌ Virhe avaimessa. Kokeile syöttää avain uudelleen.";
+                    tila.innerText = `❌ GitHub hylkäsi pyynnön (Virhekoodi: ${res.status}). Kokeile syöttää avain uudelleen.`;
                     btn.disabled = false;
                 }
             } catch (err) {
-                tila.innerText = "❌ Verkkovirhe päivityksessä.";
+                localStorage.removeItem('gh_vichy_token');
+                tila.innerText = `❌ Yhteysvirhe (${err.message}). Tarkista netti ja kokeile uudelleen.`;
                 btn.disabled = false;
             }
         }
+
 
         lataaTiedot();
     </script>
