@@ -8,10 +8,8 @@ from zoneinfo import ZoneInfo
 
 def onko_033_ja_24pack(koko_teksti):
     nimi = koko_teksti.lower()
-    vaarat_koot = ["0,5", "0.5", "1,5", "1.5", "0,75", "0.75", "1,0", "1.0", "1 l", "1l", "2 l", "2l", "50 cl", "500 ml"]
-    if any(v in nimi for v in vaarat_koot):
-        return False
-    return ("33" in nimi) and ("24" in nimi)
+    # Jos tuotteessa on sana "vichy" ja "24" (esim. 24-pack, 24 x 0,33), se on aina 0,33 l pakkaus!
+    return ("24" in nimi) and ("33" in nimi or "24-pack" in nimi or "24 pack" in nimi or "24x" in nimi or "24 x" in nimi)
 
 def onko_hyva_vichy_diili(koko_teksti, hinta_float, onko_kampanja):
     if "vichy" not in koko_teksti.lower():
