@@ -1,4 +1,40 @@
 {
-  "paivitetty": "28.11.2026 klo 21:45",
-  "tarjoukset": []
+  "paivitetty": "28.11.2026 klo 22:42",
+  "tarjoukset": [
+    {
+      "kategoria": "🍬 Irtokarkit",
+      "ketju": "Tokmanni",
+      "tuote": "Kotikulta",
+      "hinta": "59,95 €",
+      "kauppa": "Tammisto / Jumbo"
+    },
+    {
+      "kategoria": "🍬 Irtokarkit",
+      "ketju": "Tokmanni",
+      "tuote": "Ideale+",
+      "hinta": "44,99 €",
+      "kauppa": "Tammisto / Jumbo"
+    },
+    {
+      "kategoria": "🍬 Irtokarkit",
+      "ketju": "Tokmanni",
+      "tuote": "Leikkisetti Ryhmä Hau Adventure Bay Tower",
+      "hinta": "49,99 €",
+      "kauppa": "Tammisto / Jumbo"
+    },
+    {
+      "kategoria": "🍬 Irtokarkit",
+      "ketju": "Tokmanni",
+      "tuote": "Moomin by martinex",
+      "hinta": "59,95 €",
+      "kauppa": "Tammisto / Jumbo"
+    },
+    {
+      "kategoria": "🍬 Irtokarkit",
+      "ketju": "Tokmanni",
+      "tuote": "Alennuskoodi",
+      "hinta": "Tarjous",
+      "kauppa": "Tammisto / Jumbo"
+    }
+  ]
 }
