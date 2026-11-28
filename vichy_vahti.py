@@ -70,8 +70,9 @@ def hae_kaikki_selaimella():
                 
                 for kortti in kortit:
                     teksti = " ".join(kortti.stripped_strings)
-                    hinta_num = poimi_hinta(teksti)
-                    onko_ale = any(w in teksti.lower() for w in ["tarjous", "norm.", "normaali", "säästä", "ale", "kampanja"])
+                    if any(w in teksti.lower() for w in ["vichy", "vischy", "kivennäisvesi", "24-pack"]):
+                        print("  [TOKMANNI KORTTI]:", teksti[:150])
+
                     
                     if kategoria == "💧 Vichy":
                         if onko_hyva_vichy_diili(teksti, hinta_num, onko_ale):
