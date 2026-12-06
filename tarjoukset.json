@@ -1,4 +1,19 @@
 {
-  "paivitetty": "05.12.2026 klo 08:52",
-  "tarjoukset": []
+  "paivitetty": "06.12.2026 klo 08:51",
+  "tarjoukset": [
+    {
+      "kategoria": "💧 Vichy",
+      "ketju": "S-Ryhmä",
+      "tuote": "24 x Hartwall Vichy Original Double Salted kivennäisvesi 0,33 l",
+      "hinta": "0,95 €",
+      "kauppa": "Prisma Tammisto / Jumbo"
+    },
+    {
+      "kategoria": "💧 Vichy",
+      "ketju": "S-Ryhmä",
+      "tuote": "24 x Hartwall Vichy Original kivennäisvesi 0,33 l",
+      "hinta": "0,95 €",
+      "kauppa": "Prisma Tammisto / Jumbo"
+    }
+  ]
 }
